@@ -1,0 +1,153 @@
+'use strict';
+// Nomes de redes e aparelhos vêm de terceiros: sempre textContent, nunca innerHTML.
+const $ = id => document.getElementById(id);
+function el(tag, props = {}, ...filhos) { const e = Object.assign(document.createElement(tag), props); e.append(...filhos); return e; }
+const NS = 'http://www.w3.org/2000/svg';
+function sv(tag, attrs, txt) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (txt != null) e.textContent = txt; return e; }
+const num = v => v == null ? '–' : v.toLocaleString('pt-BR', {maximumFractionDigits: v < 10 ? 1 : 0});
+const quando = t => new Date(t * 1000).toLocaleString('pt-BR', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
+const NIVEL = {agir: 'Agir', atencao: 'Atenção', info: 'Saiba', ok: 'Tudo certo'};
+
+async function api(caminho, corpo) {
+  const r = await fetch('/api/' + caminho, corpo && {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(corpo)});
+  if (!r.ok) throw new Error('O painel respondeu ' + r.status);
+  return r.json();
+}
+function dica(txt, e) {
+  const t = $('tip');
+  t.style.display = txt ? 'block' : 'none';
+  if (!txt) return;
+  t.textContent = txt;
+  t.style.left = Math.min(e.clientX + 14, innerWidth - 270) + 'px';
+  t.style.top = Math.min(e.clientY + 14, innerHeight - 80) + 'px';
+}
+function aviso(txt, erro) { $('aviso').hidden = !txt; $('aviso').textContent = txt || ''; $('aviso').className = erro ? 'erro' : ''; }
+
+let est = null, vista = null, mapas = {}, hist = null, ultimaId = null, relogio;
+
+function mostrarMapa(v) {
+  vista = v;
+  const bandas = Object.keys(FAIXAS).sort().filter(b => b !== '6' || v.redes.some(r => r.banda === '6'));
+  if (bandas.join() !== Object.keys(mapas).sort().join()) {
+    $('mapas').replaceChildren(); mapas = {};
+    for (const b of bandas) {
+      const cv = el('canvas', {tabIndex: 0});
+      cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', `Mapa 3D de ${b.replace('.', ',')} GHz; os dados estão na tabela abaixo`);
+      $('mapas').append(el('div', {}, el('h3', {textContent: b.replace('.', ',') + ' GHz'}), cv));
+      mapas[b] = criarMapa(cv, b, () => Object.values(mapas).forEach(m => m.desenhar()), dica);
+    }
+  }
+  for (const b in mapas) mapas[b].definir(v.redes.filter(r => r.banda === b));
+  $('redes').replaceChildren(...v.redes.map(r => {
+    const c = el('input', {type: 'checkbox', checked: r.papel !== 'vizinho', disabled: r.papel === 'uso'});
+    c.setAttribute('aria-label', `${r.ssid || 'Rede oculta'} é minha`);
+    c.onchange = async () => { try { await api('rede', {bssid: r.bssid, minha: c.checked}); await escolher(); } catch (e) { aviso(e.message, true); } };
+    return el('tr', {}, ...[r.ssids.join(', ') || 'Rede oculta', r.banda.replace('.', ','), r.canal, `${r.fim - r.ini} MHz`, `${r.sinal} dBm`, r.seguranca].map(t => el('td', {textContent: t})), el('td', {}, c));
+  }));
+}
+async function escolher() {
+  await atualizar(true);
+  const id = +$('qual').value;
+  if (id && id !== est.atual?.id) mostrarMapa(await api('varredura/' + id));
+}
+
+function mostrarNumeros() {
+  const v = est.atual, l = v.link, ult = alvo => hist?.latencia.filter(a => a.alvo === alvo && a.ms != null).at(-1)?.ms;
+  const itens = [[l ? `${l.sinal} dBm` : '–', !l ? 'Sem Wi-Fi' : l.sinal >= -60 ? 'Sinal ótimo' : l.sinal >= -70 ? 'Sinal bom' : 'Sinal fraco'],
+    [l?.rx ? `${num(l.rx)} Mbps` : '–', 'Velocidade do link Wi-Fi'], [`${num(ult('roteador'))} ms`, 'Até o roteador'],
+    [`${num(ult('internet'))} ms`, 'Até a internet'], [est.aparelhos.filter(a => a.presente).length, 'Aparelhos agora']];
+  $('nums').replaceChildren(...itens.map(([n, t]) => el('div', {}, el('b', {textContent: n}), el('span', {textContent: t}))));
+}
+
+function mostrarAparelhos() {
+  if ($('aparelhos').contains(document.activeElement)) return; // não apaga o que está sendo digitado
+  const ordem = {novo: 0, 'a confirmar': 1, conhecido: 2};
+  const lista = [...est.aparelhos].sort((a, b) => b.presente - a.presente || ordem[a.estado] - ordem[b.estado]);
+  $('aparelhos').replaceChildren(...lista.map(a => {
+    const i = el('input', {type: 'text', value: a.apelido, placeholder: a.nome || 'Sem nome', maxLength: 60});
+    i.setAttribute('aria-label', 'Nome de ' + a.ip);
+    const salvar = async (nome, conhecido) => { try { await api('aparelho', {chave: a.chave, nome, conhecido}); i.blur(); document.activeElement?.blur(); await atualizar(true); } catch (e) { aviso(e.message, true); } };
+    i.onchange = () => salvar(i.value, a.estado === 'conhecido' || i.value.trim() !== '');
+    i.onkeydown = e => { if (e.key === 'Enter') i.blur(); };
+    const ok = a.estado === 'conhecido';
+    const b = el('button', {textContent: ok ? 'Desmarcar' : 'Reconheço', onclick: () => salvar(i.value, !ok)});
+    const ip = el('td', {textContent: a.ip}); ip.title = a.mac;
+    return el('tr', {className: a.presente ? '' : 'fora'}, el('td', {}, i), el('td', {textContent: a.tipo}), ip, el('td', {textContent: a.fabricante || '–'}),
+      el('td', {}, a.presente ? el('span', {className: 'nv' + (a.estado === 'novo' ? ' atencao' : ''), textContent: a.estado[0].toUpperCase() + a.estado.slice(1)}) : 'Visto em ' + quando(a.ultima)), el('td', {}, b));
+  }));
+}
+
+function grafico(svg, series, piso) {
+  const w = svg.clientWidth, h = 230, m = {e: 40, d: 10, t: 10, b: 26};
+  svg.replaceChildren();
+  const vals = series.flatMap(s => s.p.map(p => p.v)).filter(v => v != null);
+  if (!w) return;
+  if (!vals.length) { svg.append(sv('text', {x: 0, y: 40}, 'As medições começam a aparecer em instantes.')); return; }
+  let lo = piso ?? Math.floor((Math.min(...vals) - 3) / 5) * 5, hi = Math.max(...vals);
+  const bruto = (hi - lo || 1) / 4, pot = 10 ** Math.floor(Math.log10(bruto)), passo = [1, 2, 5, 10].map(k => k * pot).find(k => k >= bruto);
+  hi = lo + Math.ceil((hi - lo || 1) / passo) * passo;
+  const X = t => m.e + (t - hist.ini) / (hist.fim - hist.ini) * (w - m.e - m.d), Y = v => m.t + (hi - v) / (hi - lo) * (h - m.t - m.b);
+  for (let v = lo; v <= hi + passo / 2; v += passo) svg.append(sv('line', {x1: m.e, x2: w - m.d, y1: Y(v), y2: Y(v), stroke: 'var(--line)'}), sv('text', {x: m.e - 8, y: Y(v) + 4, 'text-anchor': 'end'}, num(v)));
+  const longo = hist.fim - hist.ini > 2 * 86400;
+  for (let i = 0; i < 4; i++) {
+    const t = hist.ini + (hist.fim - hist.ini) * i / 3, d = new Date(t * 1000);
+    svg.append(sv('text', {x: X(t), y: h - 6, 'text-anchor': ['start', 'middle', 'middle', 'end'][i]}, longo ? d.toLocaleDateString('pt-BR', {day: '2-digit', month: '2-digit'}) : d.toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'})));
+  }
+  for (const s of series) {
+    let d = '', ant = null;
+    for (const p of s.p) { // uma pausa nas medições vira um vão, não uma reta
+      if (p.v == null) { ant = null; continue; }
+      d += `${ant && p.t - ant < hist.passo * 4 ? 'L' : 'M'}${X(p.t).toFixed(1)} ${Y(p.v).toFixed(1)}`; ant = p.t;
+    }
+    const fim = s.p.filter(p => p.v != null).at(-1); // marca o valor atual, visível mesmo com uma só medição
+    if (fim) svg.append(sv('circle', {cx: X(fim.t), cy: Y(fim.v), r: 4, fill: s.c}));
+    svg.append(sv('path', {d, fill: 'none', stroke: s.c, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round'}));
+  }
+  const mira = sv('line', {y1: m.t, y2: h - m.b, stroke: 'var(--mut)', visibility: 'hidden'}); svg.append(mira);
+  svg.onpointermove = e => {
+    const t = hist.ini + (e.clientX - svg.getBoundingClientRect().left - m.e) / (w - m.e - m.d) * (hist.fim - hist.ini);
+    const perto = series.map(s => [s, s.p.reduce((a, p) => !a || Math.abs(p.t - t) < Math.abs(a.t - t) ? p : a, null)]).filter(x => x[1]);
+    if (!perto.length) return;
+    mira.setAttribute('x1', X(perto[0][1].t)); mira.setAttribute('x2', X(perto[0][1].t)); mira.setAttribute('visibility', 'visible');
+    dica(quando(perto[0][1].t) + perto.map(([s, p]) => `\n${s.n}: ${p.v == null ? 'sem resposta' : num(p.v) + ' ' + s.u}`).join(''), e);
+  };
+  svg.onpointerleave = () => { mira.setAttribute('visibility', 'hidden'); dica(null); };
+}
+function graficos() {
+  if (!hist) return;
+  const s = (alvo, n, c) => ({n, c, u: 'ms', p: hist.latencia.filter(a => a.alvo === alvo).map(a => ({t: a.t, v: a.ms}))});
+  grafico($('glat'), [s('roteador', 'Roteador', 'var(--uso)'), s('modem', 'Modem', 'var(--minha)'), s('internet', 'Internet', 'var(--vizinho)')].filter(x => x.p.length), 0);
+  grafico($('gsin'), [{n: 'Sinal', c: 'var(--uso)', u: 'dBm', p: hist.sinal.map(p => ({t: p.t, v: p.v}))}]);
+}
+
+async function atualizar(forcar) {
+  clearTimeout(relogio);
+  try {
+    [est, hist] = await Promise.all([api('estado'), api('historico?horas=' + $('horas').value)]);
+    $('varrer').disabled = !!est.fase; $('varrer').textContent = est.fase ? 'Escaneando…' : 'Escanear agora';
+    aviso(est.erro || (est.fase && est.fase + '… leva pouco mais de um minuto.') || (est.demo && 'Modo de demonstração: todos os dados são fictícios.'), !!est.erro);
+    const v = est.atual;
+    if (v) {
+      $('titulo').textContent = v.link?.ssid || 'Sem conexão Wi-Fi';
+      $('sub').textContent = 'Última varredura: ' + quando(v.quando) + (v.link ? ` · conectado em ${v.link.banda.replace('.', ',')} GHz` : '');
+      $('dicas').replaceChildren(...est.dicas.map(d => el('li', {}, el('span', {className: 'nv ' + d.nivel, textContent: NIVEL[d.nivel]}), el('div', {}, el('b', {textContent: d.titulo}), el('p', {textContent: d.texto})))));
+      mostrarNumeros(); mostrarAparelhos();
+      if (v.id !== ultimaId || forcar) {
+        const antes = $('qual').value, segue = v.id !== ultimaId;
+        $('qual').replaceChildren(...est.varreduras.map((x, i) => el('option', {value: x.id, textContent: quando(x.quando) + (i ? '' : ' (atual)')})));
+        $('qual').value = segue || !est.varreduras.some(x => x.id === +antes) ? v.id : antes;
+        ultimaId = v.id;
+        if (+$('qual').value === v.id) mostrarMapa(v);
+      }
+    } else $('sub').textContent = est.fase ? 'Primeira varredura em andamento.' : 'Nenhuma varredura ainda.';
+    graficos();
+  } catch (e) { aviso('Sem contato com o programa. Ele ainda está rodando? ' + e.message, true); }
+  relogio = setTimeout(atualizar, est?.fase ? 1500 : 15000);
+}
+$('varrer').onclick = async () => { try { await api('varrer', {}); } catch (e) { aviso(e.message, true); } atualizar(); };
+$('qual').onchange = escolher;
+$('horas').onchange = () => atualizar();
+const redesenhar = () => { Object.values(mapas).forEach(m => m.desenhar()); graficos(); };
+new ResizeObserver(redesenhar).observe(document.querySelector('main'));
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change', redesenhar);
+atualizar();
