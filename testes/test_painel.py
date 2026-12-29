@@ -200,6 +200,9 @@ class Servidor(unittest.TestCase):
         self.assertEqual(len({d["dia"] for d in semana}), 7)
         self.assertGreater(max(d["ms"] for d in semana), 60)
 
+    def test_pegadinha_desligada_por_padrao(self):
+        self.assertFalse(json.loads(self.pedir("/api/estado")[1])["pegadinha"])
+
     def test_barra_outros_sites(self):
         self.assertEqual(self.pedir("/api/estado", Host="malicioso.example")[0], 403)
         self.assertEqual(self.pedir("/api/varrer", {}, Origin="http://malicioso.example")[0], 403)

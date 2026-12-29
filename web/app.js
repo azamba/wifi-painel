@@ -166,11 +166,35 @@ function graficos() {
   grafico($('gsin'), [{n: 'Sinal', c: 'var(--uso)', u: 'dBm', p: hist.sinal.map(p => ({t: p.t, v: p.v}))}]);
 }
 
+// Pegadinha (para desligar: pegadinha=False em wifi_painel.py). Só animação na tela, nada é instalado nem alterado.
+let pregou = false;
+function pegadinha() {
+  if (pregou) return;
+  pregou = true;
+  const etapas = [[0, 'Conectando ao servidor do Azamba…'], [15, 'Copiando fotos constrangedoras…'], [32, 'Lendo o histórico do navegador…'],
+    [50, 'Enviando áudios para o grupo da família…'], [68, 'Trocando o papel de parede por um pagode…'], [85, 'Apagando a pasta Trabalho…'], [99, 'Quase lá, não desligue o computador…']];
+  const d = $('virus');
+  let v = 0, t;
+  const passo = () => {
+    v = Math.min(100, v + (v >= 99 ? 1 : Math.min(99 - v, 1 + Math.random() * 3)));
+    const n = Math.floor(v);
+    $('vb').firstElementChild.style.width = n + '%'; $('vb').setAttribute('aria-valuenow', n);
+    $('vp').textContent = n + '%'; $('vm').textContent = etapas.filter(e => e[0] <= n).at(-1)[1];
+    if (v < 100) { t = setTimeout(passo, n >= 99 ? 2500 : 120 + Math.random() * 260); return; }
+    d.classList.add('fim'); $('vt').textContent = 'Brincadeira! 😂'; $('vm').textContent = 'Nenhum vírus foi instalado. Você caiu na pegadinha do Azamba.';
+    $('vf').hidden = false; $('vf').focus();
+  };
+  $('vf').onclick = () => d.close();
+  d.onclose = () => clearTimeout(t); // Esc também fecha
+  d.showModal(); passo();
+}
+
 async function atualizar(forcar) {
   clearTimeout(relogio);
   try {
     let semana;
     [est, semana, hist] = await Promise.all([api('estado'), api('semana'), api('historico?horas=' + $('horas').value)]);
+    if (est.pegadinha) pegadinha();
     $('varrer').disabled = !!est.fase; $('varrer').textContent = est.fase ? 'Escaneando…' : 'Escanear agora';
     aviso(est.erro || (est.fase && est.fase + '… leva pouco mais de um minuto.') || (est.demo && 'Modo de demonstração: todos os dados são fictícios.'), !!est.erro);
     const v = est.atual;

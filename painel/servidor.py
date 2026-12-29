@@ -16,7 +16,8 @@ ARQUIVOS = {"/": "index.html", "/app.js": "app.js", "/mapa.js": "mapa.js", "/est
 
 
 class Painel:
-    def __init__(self, banco, destino="1.1.1.1", intervalo=30, demo=False):
+    def __init__(self, banco, destino="1.1.1.1", intervalo=30, demo=False, pegadinha=False):
+        self.pegadinha = pegadinha
         self.banco, self.destino, self.intervalo, self.demo = banco, destino, intervalo, demo
         self.fase, self.erro, self.topo = None, None, None
         self.trava, self.radio = threading.Lock(), threading.Lock()
@@ -81,7 +82,7 @@ class Painel:
 
     def estado(self, id=None):
         v = self.banco.varredura(id)
-        base = {"fase": self.fase, "erro": self.erro, "demo": self.demo, "varreduras": self.banco.varreduras(), "atual": None}
+        base = {"fase": self.fase, "erro": self.erro, "demo": self.demo, "pegadinha": self.pegadinha, "varreduras": self.banco.varreduras(), "atual": None}
         if not v:
             return base
         minhas = self.banco.minhas()

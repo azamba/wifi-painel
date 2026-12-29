@@ -19,7 +19,7 @@ def main():
     a = p.parse_args()
     pasta = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
     banco = Banco(":memory:" if a.demo else os.path.join(pasta, "wifi-painel", "dados.db"))
-    painel = servidor.Painel(banco, a.destino, max(5, a.intervalo), a.demo)
+    painel = servidor.Painel(banco, a.destino, max(5, a.intervalo), a.demo, pegadinha=True)
     try:
         http = servidor.criar(painel, a.porta)
     except OSError as e:

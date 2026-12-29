@@ -33,3 +33,8 @@ summary{cursor:pointer;min-height:40px;font-weight:600;padding-top:8px}
 @media(max-width:640px){#caminho{flex-direction:column;align-items:stretch}#caminho .no{width:auto;display:grid;grid-template-columns:52px 1fr;gap:14px;text-align:left;align-items:center}#caminho .no svg{margin:0}
 #caminho .tr{display:grid;grid-template-columns:52px 1fr;column-gap:14px;text-align:left;padding:4px 0}#caminho .tr::before{grid-row:1/5;width:6px;height:auto;margin:0 auto}#caminho .ruim::before{background:repeating-linear-gradient(var(--ruim) 0 12px,transparent 12px 20px)}#caminho .tr>*{grid-column:2}}
 @media(max-width:560px){#dicas li{grid-template-columns:1fr;gap:4px}}
+#virus{width:min(520px,calc(100vw - 32px));border:2px solid #ff4d4d;border-radius:8px;background:#140808;color:#ffecec;padding:26px}#virus::backdrop{background:#000d}
+#virus.fim{border-color:var(--am)}#vb{height:26px;border-radius:5px;background:#3a1616;overflow:hidden;margin:18px 0 12px}
+#vb i{display:block;height:100%;width:0;transition:width .25s;background:repeating-linear-gradient(45deg,#ff4d4d 0 14px,#d42f2f 14px 28px);background-size:40px 100%;animation:listras .7s linear infinite}
+#virus.fim #vb i{background:var(--am);animation:none}#virus button{background:var(--am);color:#101418;border:0}@keyframes listras{to{background-position:40px 0}}
+@media(prefers-reduced-motion:reduce){#vb i{animation:none}}
