@@ -91,6 +91,13 @@ class Banco:
     def recentes(self, seg=1800):
         return self._q("select * from amostra where quando>?", time.time() - seg)
 
+    def semana(self):
+        """Latência média da internet por dia e hora local, nos últimos 7 dias."""
+        dia = "strftime('%Y-%m-%d', quando, 'unixepoch', 'localtime')"
+        return self._q(f"""select {dia} dia, cast(strftime('%H', quando, 'unixepoch', 'localtime') as int) hora,
+                           avg(ms) ms, avg(perda) perda from amostra where alvo='internet'
+                           and {dia} > strftime('%Y-%m-%d', 'now', 'localtime', '-7 days') group by 1, 2""")
+
     def serie(self, horas, pontos=240):
         ini = time.time() - horas * 3600
         passo = max(1, horas * 3600 / pontos)

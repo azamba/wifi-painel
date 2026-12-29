@@ -89,11 +89,14 @@ class Painel:
         papel = {**{r["bssid"]: "uso" for r in uso}, **{r["bssid"]: "minha" for r in outros}}
         for r in v["redes"]:
             r["papel"] = papel.get(r["bssid"], "vizinho")
+        v["ocupacao"] = dicas.ocupacao(v["redes"], v["link"], minhas)
         base["atual"] = v
         if id is None:
             ap = self.banco.aparelhos(v["inicio"])
             base["aparelhos"] = ap
-            base["dicas"] = dicas.gerar(v["redes"], v["link"], minhas, v["topo"], self.banco.recentes(),
+            recentes = self.banco.recentes()
+            base["caminho"] = dicas.caminho(recentes, v["topo"])
+            base["dicas"] = dicas.gerar(v["redes"], v["link"], minhas, v["topo"], recentes,
                                         sum(a["estado"] == "novo" and a["presente"] for a in ap))
         return base
 
@@ -137,6 +140,8 @@ def criar(painel, porta):
             if m:
                 e = painel.estado(int(m[1]))["atual"]
                 return self._enviar(200 if e else 404, e)
+            if u.path == "/api/semana":
+                return self._enviar(200, painel.banco.semana())
             if u.path == "/api/historico":
                 h = q.get("horas", ["1"])[0]
                 return self._enviar(200, painel.banco.serie(int(h) if h in ("1", "24", "168") else 1))

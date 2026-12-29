@@ -1,4 +1,5 @@
 """Regras que transformam medições em dicas. Funções puras, fáceis de testar."""
+import math
 
 FORTE = -75  # acima disto um vizinho atrapalha de verdade
 
@@ -83,10 +84,10 @@ def gerar(redes, link, minhas=(), topo=None, amostras=(), novos=0):
         if fortes:
             pior = max(fortes, key=lambda v: v["sinal"])
             if b == "2.4":
-                c = melhor_canal_24(vizinhos)
+                c = melhor_canal_24([*outros, *vizinhos])
                 sug = f"O canal {c} é o menos disputado agora. Se o roteador só escolhe sozinho, rode a otimização dele."
             elif b == "5":
-                sug = f"O canal {melhor_bloco_5(vizinhos, r)} está mais livre."
+                sug = f"O canal {melhor_bloco_5([*outros, *vizinhos], r)} está mais livre."
             else:
                 sug = "Tente outro canal no roteador."
             # o canal principal carrega o controle da rede; o resto da largura pesa menos
@@ -123,21 +124,18 @@ def gerar(redes, link, minhas=(), topo=None, amostras=(), novos=0):
         if seg in ("Aberta", "WEP", "WPA", "WPA/WPA2"):
             dica("agir", "Segurança da sua rede é fraca", f"Ela usa {seg}. No roteador, escolha WPA2 (AES) ou WPA3.")
 
-    gw = [a for a in amostras if a["alvo"] == "roteador"]
-    net = [a for a in amostras if a["alvo"] == "internet"]
-    if len(gw) >= 5:
-        lat = mediana([a["ms"] for a in gw if a["ms"] is not None])
-        perda = sum(a["perda"] for a in gw) / len(gw)
-        ruim = perda >= 2 or lat is None or lat > 20
-        if ruim:
-            dica("atencao", "O trecho de Wi-Fi está instável",
-                 f"Até o roteador: {_ms(lat)} e {_n(perda)}% de perda. O problema está dentro de casa, não na operadora.")
-        elif len(net) >= 5:
-            ln = mediana([a["ms"] for a in net if a["ms"] is not None])
-            pn = sum(a["perda"] for a in net) / len(net)
-            if pn >= 2 or ln is None or ln > 80:
-                dica("atencao", "O Wi-Fi está bom, a internet não",
-                     f"Até a internet: {_ms(ln)} e {_n(pn)}% de perda, com o roteador respondendo bem. Vale falar com a operadora.")
+    c = {n["id"]: n for n in caminho(amostras, topo)["nos"]}
+    if c["roteador"]["estado"] == "ruim":
+        dica("atencao", "O trecho de Wi-Fi está instável",
+             f"Até o roteador: {_ms(c['roteador']['ms'])} e {_n(c['roteador']['perda'])}% de perda. "
+             "O problema está dentro de casa, não na operadora.")
+    elif c["internet"]["estado"] == "ruim" and c.get("modem", {}).get("estado") != "ruim":
+        dica("atencao", "O Wi-Fi está bom, a internet não",
+             f"Até a internet: {_ms(c['internet']['ms'])} e {_n(c['internet']['perda'])}% de perda, "
+             "com o roteador respondendo bem. Vale falar com a operadora.")
+    elif c.get("modem", {}).get("estado") == "ruim":
+        dica("atencao", "O trecho entre o roteador e o modem está instável",
+             f"Até o modem: {_ms(c['modem']['ms'])} e {_n(c['modem']['perda'])}% de perda. Confira o cabo entre os dois.")
     if novos:
         dica("atencao", "1 aparelho novo na rede" if novos == 1 else f"{novos} aparelhos novos na rede",
              "Confira a lista e dê um nome aos que reconhecer. Se algum não for seu, bloqueie-o no roteador e troque a senha.")
@@ -150,6 +148,64 @@ def gerar(redes, link, minhas=(), topo=None, amostras=(), novos=0):
                      "texto": "Canais, sinal e latência medidos até agora estão bons."})
     ordem = ("agir", "atencao", "ok", "info")
     return sorted(d, key=lambda x: ordem.index(x["nivel"]))
+
+
+LIMITES = {"roteador": 20, "modem": 30, "internet": 80}  # ms aceitáveis até cada ponto
+
+
+def caminho(amostras, topo=None):
+    """Situação de cada ponto entre o computador e a internet.
+
+    estado: 'bom', 'ruim', 'medindo' (poucas amostras) ou 'mudo' (não responde
+    a ping, mas o ponto seguinte funciona, então não é defeito).
+    """
+    nos = []
+    for alvo in ("roteador", "modem", "internet"):
+        am = [a for a in amostras if a["alvo"] == alvo]
+        if alvo == "modem" and not (topo and topo.get("modem")):
+            continue
+        ms = mediana([a["ms"] for a in am if a["ms"] is not None])
+        perda = sum(a["perda"] for a in am) / len(am) if am else None
+        estado = "medindo" if len(am) < 5 else \
+            "ruim" if perda >= 2 or ms is None or ms > LIMITES[alvo] else "bom"
+        nos.append({"id": alvo, "ms": ms, "perda": perda, "estado": estado})
+    for i, n in enumerate(nos):
+        if n["estado"] == "ruim" and n["ms"] is None and any(p["ms"] is not None for p in nos[i + 1:]):
+            n["estado"] = "mudo"
+    ruim = next((n["id"] for n in nos if n["estado"] == "ruim"), None)
+    if ruim:
+        resumo = {"roteador": "O problema começa no Wi-Fi, dentro de casa.",
+                  "modem": "O problema começa entre o roteador e o modem.",
+                  "internet": "Dentro de casa está tudo bem; a lentidão começa na operadora."}[ruim]
+    elif any(n["estado"] == "medindo" for n in nos):
+        resumo = "Ainda medindo. O resultado aparece após alguns minutos."
+    else:
+        resumo = "Tudo fluindo bem até a internet."
+    return {"nos": nos, "resumo": resumo}
+
+
+CANAIS = {"2.4": {c: (2397 + 5 * c, 2417 + 5 * c) for c in (1, 6, 11)},
+          "5": {c: (4990 + 5 * c, 5070 + 5 * c) for c in (36, 52, 100, 116, 132, 149)}}
+
+
+def ocupacao(redes, link, minhas=()):
+    """Quanto cada canal está disputado por redes que não são a em uso (0 a 100)."""
+    uso, outros, vizinhos = separar(redes, link, minhas)
+    saida = {}
+    for b, canais in CANAIS.items():
+        minha = max((r for r in uso if r["banda"] == b), key=lambda r: (r["conectada"], r["sinal"]), default=None)
+        perto = min(canais, key=lambda c: abs(sum(canais[c]) / 2 - minha["freq"])) if minha else None
+        itens = []
+        for c, (ini, fim) in canais.items():
+            p = carga(ini, fim, [*outros, *vizinhos])
+            dbm = 10 * math.log10(p) if p > 0 else -120
+            itens.append({"canal": c, "nivel": round(max(0, min(100, (dbm + 95) * 2))),
+                          "rotulo": "livre" if dbm < -85 else "pouco disputado" if dbm < FORTE else "disputado",
+                          # em 2,4 GHz, o canal padrão mais perto; em 5, todos os blocos que a rede cobre
+                          "seu": c == perto if b == "2.4" else bool(
+                              minha and min(fim, minha["fim"]) - max(ini, minha["ini"]) >= 20)})
+        saida[b] = itens
+    return saida
 
 
 def mediana(v):

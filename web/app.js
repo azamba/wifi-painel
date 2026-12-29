@@ -37,6 +37,7 @@ function mostrarMapa(v) {
       mapas[b] = criarMapa(cv, b, () => Object.values(mapas).forEach(m => m.desenhar()), dica);
     }
   }
+  mostrarOcupacao(v);
   for (const b in mapas) mapas[b].definir(v.redes.filter(r => r.banda === b));
   $('redes').replaceChildren(...v.redes.map(r => {
     const c = el('input', {type: 'checkbox', checked: r.papel !== 'vizinho', disabled: r.papel === 'uso'});
@@ -51,16 +52,61 @@ async function escolher() {
   if (id && id !== est.atual?.id) mostrarMapa(await api('varredura/' + id));
 }
 
-function mostrarNumeros() {
-  const v = est.atual, l = v.link, ult = alvo => hist?.latencia.filter(a => a.alvo === alvo && a.ms != null).at(-1)?.ms;
-  const itens = [[l ? `${l.sinal} dBm` : '–', !l ? 'Sem Wi-Fi' : l.sinal >= -60 ? 'Sinal ótimo' : l.sinal >= -70 ? 'Sinal bom' : 'Sinal fraco'],
-    [l?.rx ? `${num(l.rx)} Mbps` : '–', 'Velocidade do link Wi-Fi'], [`${num(ult('roteador'))} ms`, 'Até o roteador'],
-    [`${num(ult('internet'))} ms`, 'Até a internet'], [est.aparelhos.filter(a => a.presente).length, 'Aparelhos agora']];
-  $('nums').replaceChildren(...itens.map(([n, t]) => el('div', {}, el('b', {textContent: n}), el('span', {textContent: t}))));
+const DESENHOS = { // ícones 48x48 em linhas
+  pc: 'M9 10h30v20H9zM4 36h40', roteador: 'M7 27h34v11H7zM14 27V13M34 27V13M14 33h1M20 33h1', modem: 'M12 6h24v36H12zM19 14h10M19 20h10M24 34h.5',
+  internet: 'M24 6a18 18 0 1 0 0 36 18 18 0 0 0 0-36zM6 24h36M24 6c-11 10-11 26 0 36M24 6c11 10 11 26 0 36'};
+const LUGAR = {roteador: 'Roteador', modem: 'Modem', internet: 'Internet'};
+const FALA = {bom: 'Bom', ruim: 'Instável', medindo: 'Medindo…', mudo: 'Não responde a ping'};
+function mostrarCaminho() {
+  const no = (id, nome) => {
+    const s = sv('svg', {viewBox: '0 0 48 48', 'aria-hidden': 'true'});
+    s.append(sv('path', {d: DESENHOS[id], fill: 'none', stroke: 'currentColor', 'stroke-width': 2.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'}));
+    return el('li', {className: 'no'}, s, el('b', {textContent: nome}));
+  };
+  const l = est.atual.link, itens = [no('pc', 'Este computador')];
+  est.caminho.nos.forEach((n, i) => {
+    const wifi = i === 0 && l ? `Sinal ${l.sinal >= -60 ? 'ótimo' : l.sinal >= -70 ? 'bom' : 'fraco'} (${l.sinal} dBm)` : '';
+    const t = el('li', {className: 'tr ' + n.estado}, el('b', {textContent: n.ms == null ? '–' : num(n.ms) + ' ms'}), el('em', {textContent: {roteador: 'até o roteador', modem: 'até o modem', internet: 'até a internet'}[n.id]}),
+      el('em', {textContent: FALA[n.estado] + (n.perda >= 1 && n.estado !== 'mudo' ? `, ${num(n.perda)}% de falhas` : '')}));
+    if (wifi) t.append(el('em', {textContent: wifi}));
+    itens.push(t, no(n.id, LUGAR[n.id]));
+  });
+  $('caminho').replaceChildren(...itens);
+  $('resumo').textContent = est.caminho.resumo;
+}
+function mostrarOcupacao(v) {
+  $('ocupa').replaceChildren(...Object.entries(v.ocupacao).sort().map(([b, canais]) => el('div', {}, el('h4', {textContent: b.replace('.', ',') + ' GHz'}),
+    ...canais.map(c => {
+      const barra = el('i'); barra.style.width = c.nivel + '%';
+      const linha = el('div', {className: 'oc'}, el('b', {textContent: c.canal}), el('div', {className: 'tri'}, barra), el('span', {textContent: c.rotulo[0].toUpperCase() + c.rotulo.slice(1)}));
+      if (c.seu) linha.append(el('span', {className: 'voce', textContent: b === '5' ? '▲ Sua rede usa este espaço' : '▲ Sua rede está aqui perto'}));
+      return linha;
+    }))));
+}
+function mostrarCalor(dados) {
+  const mapa = new Map(dados.map(d => [d.dia + ' ' + d.hora, d])), filhos = [el('span')];
+  for (let h = 0; h < 24; h++) filhos.push(el('span', {textContent: h % 3 ? '' : h + 'h'}));
+  for (let k = 6; k >= 0; k--) {
+    const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - k);
+    const chave = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+    const nome = k ? d.toLocaleDateString('pt-BR', {weekday: 'short'}).replace('.', '') + ' ' + d.getDate() : 'Hoje';
+    filhos.push(el('span', {textContent: nome}));
+    for (let h = 0; h < 24; h++) {
+      const m = mapa.get(chave + ' ' + h);
+      const q = !m ? 'x' : m.ms == null || m.perda >= 5 || m.ms > 100 ? 3 : m.ms > 60 ? 2 : m.ms > 30 ? 1 : 0, c = el('i', {className: 'q' + q});
+      c.onpointermove = e => dica(`${nome}, ${h}h às ${h + 1}h\n` + (!m ? 'Sem medição' : m.ms == null ? 'Sem resposta' : `${num(m.ms)} ms, ${num(m.perda)}% de falhas`), e);
+      c.onpointerleave = () => dica(null);
+      filhos.push(c);
+    }
+  }
+  $('calor').replaceChildren(...filhos);
+  const pior = dados.filter(d => d.ms != null).sort((p, q) => q.ms - p.ms)[0];
+  $('calor').setAttribute('aria-label', pior ? `Pior horário: ${pior.dia} às ${pior.hora}h, ${num(pior.ms)} ms` : 'Ainda sem medições');
 }
 
 function mostrarAparelhos() {
   if ($('aparelhos').contains(document.activeElement)) return; // não apaga o que está sendo digitado
+  $('qtd').textContent = est.aparelhos.filter(a => a.presente).length + ' agora';
   const ordem = {novo: 0, 'a confirmar': 1, conhecido: 2};
   const lista = [...est.aparelhos].sort((a, b) => b.presente - a.presente || ordem[a.estado] - ordem[b.estado]);
   $('aparelhos').replaceChildren(...lista.map(a => {
@@ -123,15 +169,16 @@ function graficos() {
 async function atualizar(forcar) {
   clearTimeout(relogio);
   try {
-    [est, hist] = await Promise.all([api('estado'), api('historico?horas=' + $('horas').value)]);
+    let semana;
+    [est, semana, hist] = await Promise.all([api('estado'), api('semana'), api('historico?horas=' + $('horas').value)]);
     $('varrer').disabled = !!est.fase; $('varrer').textContent = est.fase ? 'Escaneando…' : 'Escanear agora';
     aviso(est.erro || (est.fase && est.fase + '… leva pouco mais de um minuto.') || (est.demo && 'Modo de demonstração: todos os dados são fictícios.'), !!est.erro);
     const v = est.atual;
     if (v) {
       $('titulo').textContent = v.link?.ssid || 'Sem conexão Wi-Fi';
-      $('sub').textContent = 'Última varredura: ' + quando(v.quando) + (v.link ? ` · conectado em ${v.link.banda.replace('.', ',')} GHz` : '');
+      $('sub').textContent = 'Última varredura: ' + quando(v.quando) + (v.link ? ` · conectado em ${v.link.banda.replace('.', ',')} GHz${v.link.rx ? ` a ${num(v.link.rx)} Mbps` : ''}` : '');
       $('dicas').replaceChildren(...est.dicas.map(d => el('li', {}, el('span', {className: 'nv ' + d.nivel, textContent: NIVEL[d.nivel]}), el('div', {}, el('b', {textContent: d.titulo}), el('p', {textContent: d.texto})))));
-      mostrarNumeros(); mostrarAparelhos();
+      mostrarCaminho(); mostrarCalor(semana); mostrarAparelhos();
       if (v.id !== ultimaId || forcar) {
         const antes = $('qual').value, segue = v.id !== ultimaId;
         $('qual').replaceChildren(...est.varreduras.map((x, i) => el('option', {value: x.id, textContent: quando(x.quando) + (i ? '' : ' (atual)')})));

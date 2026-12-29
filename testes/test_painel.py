@@ -116,6 +116,12 @@ class Dicas(unittest.TestCase):
         self.assertIn("2,4 GHz com 40 MHz de largura", t)
         self.assertIn("Nada importante para ajustar", t)
 
+    def test_dica_e_barras_concordam(self):
+        o = dicas.ocupacao(demo.redes(False), self.link, self.modem)["2.4"]
+        livre = min(o, key=lambda c: c["nivel"])["canal"]
+        texto = next(d["texto"] for d in dicas.gerar(demo.redes(False), self.link, self.modem) if "Vizinho forte" in d["titulo"])
+        self.assertIn(f"O canal {livre} é o menos disputado", texto)
+
     def test_melhor_canal(self):
         self.assertEqual(dicas.melhor_canal_24([r for r in demo.redes(True) if r["ssid"] == "Vizinho A"]), 11)
         atual = {"ini": 5170, "fim": 5330}
@@ -130,6 +136,29 @@ class Dicas(unittest.TestCase):
         self.assertIn("O trecho de Wi-Fi está instável", self.titulos(so5, self.link, amostras=ruim))
         op = [{"alvo": "roteador", "ms": 5, "perda": 0}] * 6 + [{"alvo": "internet", "ms": None, "perda": 100}] * 6
         self.assertIn("O Wi-Fi está bom, a internet não", self.titulos(so5, self.link, amostras=op))
+
+    def test_caminho(self):
+        def am(alvo, ms, perda=0):
+            return [{"alvo": alvo, "ms": ms, "perda": perda}] * 6
+        topo = {"gateway": "192.168.0.1", "modem": "192.168.1.1"}
+
+        def estados(*a):
+            c = dicas.caminho(sum(a, []), topo)
+            return [n["estado"] for n in c["nos"]], c["resumo"]
+        self.assertEqual(estados(am("roteador", 5), am("modem", 6), am("internet", 20))[0], ["bom"] * 3)
+        e, r = estados(am("roteador", 5), am("modem", None, 100), am("internet", 20))
+        self.assertEqual((e[1], r), ("mudo", "Tudo fluindo bem até a internet."))  # modem que ignora ping não é defeito
+        self.assertIn("operadora", estados(am("roteador", 5), am("modem", 6), am("internet", 200))[1])
+        self.assertIn("Wi-Fi", estados(am("roteador", 90), am("modem", 95), am("internet", 120))[1])
+        self.assertEqual(estados()[0], ["medindo"] * 3)
+        self.assertEqual(len(dicas.caminho([])["nos"]), 2)
+
+    def test_ocupacao(self):
+        o = dicas.ocupacao(demo.redes(False), self.link, self.modem)
+        n = {c["canal"]: c for c in o["5"]}
+        self.assertEqual([c for c in n if n[c]["seu"]], [36, 52])
+        self.assertEqual((n[36]["rotulo"], n[100]["rotulo"], n[100]["nivel"]), ("disputado", "livre", 0))
+        self.assertEqual([c["canal"] for c in o["2.4"] if c["seu"]], [6])
 
     def test_sem_wifi(self):
         self.assertEqual(len(dicas.gerar([], None)), 1)
@@ -167,6 +196,9 @@ class Servidor(unittest.TestCase):
         self.assertEqual(self.pedir("/api/rede", {"bssid": "02:00:00:00:03:01", "minha": False})[0], 200)
         self.assertNotIn("02:00:00:00:03:01", self.b.minhas())
         self.assertTrue(json.loads(self.pedir("/api/historico?horas=24")[1])["latencia"])
+        semana = json.loads(self.pedir("/api/semana")[1])
+        self.assertEqual(len({d["dia"] for d in semana}), 7)
+        self.assertGreater(max(d["ms"] for d in semana), 60)
 
     def test_barra_outros_sites(self):
         self.assertEqual(self.pedir("/api/estado", Host="malicioso.example")[0], 403)

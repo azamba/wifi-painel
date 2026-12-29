@@ -7,17 +7,21 @@
 <header><div><h1 id="titulo">Wi-Fi Painel</h1><p id="sub" class="mut">Carregando…</p></div>
 <button id="varrer" class="pri">Escanear agora</button></header>
 <p id="aviso" role="status" hidden></p>
-<div id="nums"></div>
+<section id="sec-caminho"><h2 id="resumo">Do computador até a internet</h2><ol id="caminho"></ol></section>
 <section><h2>Dicas</h2><ul id="dicas"></ul></section>
-<section><div class="cab"><h2>Mapa de canais</h2><label for="qual">Varredura <select id="qual"></select></label></div>
-<div class="leg"><span><i class="uso"></i>Sua rede</span><span><i class="minha"></i>Outro roteador seu</span><span><i class="vizinho"></i>Vizinhos</span></div>
+<section><div class="cab"><h2>Canais</h2><label for="qual">Varredura <select id="qual"></select></label></div>
+<h3>Qual canal está mais livre?</h3><p class="mut">Quanto menor a barra, menos outras redes disputam aquele canal.</p><div id="ocupa" class="two"></div>
+<h3 class="sep">Quem ocupa cada canal</h3><div class="leg"><span><i class="uso"></i>Sua rede</span><span><i class="minha"></i>Outro roteador seu</span><span><i class="vizinho"></i>Vizinhos</span></div>
 <div id="mapas" class="two"></div>
 <p class="mut">Arraste para girar, ou use as setas do teclado. Largura = canais ocupados. Altura = sinal neste computador. A profundidade só separa as redes, não indica posição na casa. O mapa mostra os 7 rádios mais fortes de cada faixa.</p>
 <details><summary>Ver todas as redes em tabela</summary><p class="mut">Marque “É minha” nos roteadores da sua casa que não fazem parte da rede em uso, para receber dicas sobre eles.</p>
 <div class="scroll"><table><thead><tr><th>Rede</th><th>GHz</th><th>Canal</th><th>Largura</th><th>Sinal</th><th>Segurança</th><th>É minha</th></tr></thead><tbody id="redes"></tbody></table></div></details></section>
+<section><h2>Em que horários a internet piora?</h2><p class="mut">Tempo de resposta médio até a internet nos últimos 7 dias. O painel só mede enquanto está aberto.</p>
+<div class="leg"><span><i class="q0"></i>Até 30 ms, ótimo</span><span><i class="q1"></i>30 a 60, bom</span><span><i class="q2"></i>60 a 100, lento</span><span><i class="q3"></i>Acima de 100 ou com falhas</span><span><i class="qx"></i>Sem medição</span></div>
+<div class="scroll"><div id="calor" role="img"></div></div></section>
 <section><div class="cab"><h2>Ao longo do tempo</h2><label for="horas">Período <select id="horas"><option value="1">1 hora</option><option value="24">24 horas</option><option value="168">7 dias</option></select></label></div>
 <div class="two"><div><h3>Latência (ms)</h3><div class="leg"><span><i class="s1"></i>Roteador</span><span><i class="s2"></i>Modem</span><span><i class="s3"></i>Internet</span></div><svg id="glat" role="img" aria-label="Latência ao longo do tempo"></svg></div>
 <div><h3>Sinal neste computador (dBm)</h3><div class="leg">Quanto mais perto de zero, melhor</div><svg id="gsin" role="img" aria-label="Sinal ao longo do tempo"></svg></div></div></section>
-<section><h2>Aparelhos na rede</h2><p class="mut">Dê um nome aos que reconhecer. Aparelhos em repouso ou em redes isoladas (convidados, IoT) podem não aparecer.</p>
+<section><h2>Aparelhos na rede (<span id="qtd">–</span>)</h2><p class="mut">Dê um nome aos que reconhecer. Aparelhos em repouso ou em redes isoladas (convidados, IoT) podem não aparecer.</p>
 <div class="scroll"><table><thead><tr><th>Nome</th><th>Tipo provável</th><th>IP</th><th>Fabricante</th><th>Situação</th><th></th></tr></thead><tbody id="aparelhos"></tbody></table></div></section>
 </main><div id="tip"></div><script src="mapa.js"></script><script src="app.js"></script></body></html>

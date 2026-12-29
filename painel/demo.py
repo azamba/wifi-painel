@@ -42,8 +42,12 @@ def preencher(banco):
     banco.registrar_aparelhos([*lista, ap(47, "", "Não identificado", "MAC aleatório")], agora - 60)
     banco.editar_aparelho("02:00:00:00:10:20", "Notebook da Ana", True)
     sorte = random.Random(7)
-    for i in range(1440, 0, -1):
+    # a cada 1 min no último dia e a cada 10 min no resto da semana
+    for i in [*range(7 * 1440, 1440, -10), *range(1440, 0, -1)]:
         t, onda = agora - i * 60, math.sin(i / 90)
+        hora = time.localtime(t).tm_hour
+        noite = {19: 20, 20: 48, 21: 70, 22: 38}.get(hora, 0) if i > 90 else 0  # operadora cheia à noite
         pico = 30 if sorte.random() < .012 else 0
         banco.amostrar([("roteador", 5 + onda + sorte.random() * 2 + pico, 0), ("modem", 7 + onda + sorte.random() * 2 + pico, 0),
-                        ("internet", 19 + 2 * onda + sorte.random() * 4 + pico, 0)], -39 + 3 * onda + sorte.random() * 2, t)
+                        ("internet", 19 + 2 * onda + sorte.random() * 4 + pico + noite * (.6 + sorte.random() * .6), 0)],
+                       -39 + 3 * onda + sorte.random() * 2, t)

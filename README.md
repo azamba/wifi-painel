@@ -6,7 +6,9 @@ Painel local para Linux que escaneia o Wi-Fi, lista os aparelhos da rede, acompa
 
 ## O que mostra
 
-- **Mapa de canais em 3D** de 2,4, 5 e 6 GHz: quais redes ocupam o mesmo espaço que a sua.
+- **Caminho até a internet**: mostra se a lentidão começa no Wi-Fi, no modem ou na operadora.
+- **Canais mais livres** em barras, e um **mapa 3D** com as redes que ocupam o mesmo espaço que a sua.
+- **Calendário de calor** com os horários em que a internet piora.
 - **Dicas** baseadas nas medições: sobreposição de canais, sinal fraco, segurança fraca, instabilidade no Wi-Fi ou na operadora.
 - **Aparelhos na rede**, com nomes que você define e aviso quando aparece um novo.
 - **Gráficos** de latência e sinal em 1 hora, 24 horas ou 7 dias.
